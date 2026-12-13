@@ -65,7 +65,7 @@ public struct BackupManagementView: View {
                     // Apple iCloud & CloudKit Synchronization Card
                     ICloudSyncCard(
                         onSyncNow: {
-                            CloudSyncService.shared.performAutoCloudBackup(from: libraryStore.allAnime)
+                            CloudSyncService.shared.performAutoCloudBackup(from: libraryStore.allAnime, force: true)
                         },
                         onRevealInFinder: {
                             CloudSyncService.shared.revealInFinder()

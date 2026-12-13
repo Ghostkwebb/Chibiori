@@ -370,4 +370,210 @@ final class ServicesAndCachingTests: XCTestCase {
         XCTAssertEqual(fullAfterPartial.aniListScore ?? 0, 8.6, accuracy: 0.001)
         XCTAssertEqual(fullAfterPartial.shikimoriScore ?? 0, 8.4, accuracy: 0.001)
     }
+
+    // MARK: - StoreLocationManager Safe Dedicated Migration
+
+    func testStoreLocationManagerMigratesValidLegacyStoreAndLeavesOriginalIntact() throws {
+        let appSupport = tempRoot.appendingPathComponent("AppSupportMigration", isDirectory: true)
+        try FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+
+        let legacyURL = StoreLocationManager.defaultLegacyStoreURL(appSupportURL: appSupport)
+        let targetURL = StoreLocationManager.defaultDedicatedStoreURL(appSupportURL: appSupport)
+
+        // Create a real SwiftData store with 2 TrackedAnime rows at legacy URL
+        let schema = Schema([TrackedAnime.self])
+        let legacyConfig = ModelConfiguration(schema: schema, url: legacyURL, cloudKitDatabase: .none)
+        let legacyContainer = try ModelContainer(for: schema, configurations: [legacyConfig])
+        let legacyContext = ModelContext(legacyContainer)
+
+        let anime1 = TrackedAnime(malID: 101, title: "Show One", synopsis: "", coverImageRemoteURL: "", airingStatusRaw: "Finished Airing")
+        let anime2 = TrackedAnime(malID: 102, title: "Show Two", synopsis: "", coverImageRemoteURL: "", airingStatusRaw: "Currently Airing")
+        legacyContext.insert(anime1)
+        legacyContext.insert(anime2)
+        try legacyContext.save()
+
+        let migrated = StoreLocationManager.migrateLegacyStoreIfNeeded(from: legacyURL, to: targetURL)
+        XCTAssertTrue(migrated)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: targetURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacyURL.path))
+
+        // Verify migrated dedicated store opens cleanly with both records
+        let dedicatedConfig = ModelConfiguration(schema: schema, url: targetURL, cloudKitDatabase: .none)
+        let dedicatedContainer = try ModelContainer(for: schema, configurations: [dedicatedConfig])
+        let dedicatedContext = ModelContext(dedicatedContainer)
+        let migratedRows = try dedicatedContext.fetch(FetchDescriptor<TrackedAnime>())
+        XCTAssertEqual(migratedRows.count, 2)
+        XCTAssertEqual(Set(migratedRows.map(\.malID)), Set([101, 102]))
+
+        // Calling again must NOT overwrite existing dedicated store
+        let migratedAgain = StoreLocationManager.migrateLegacyStoreIfNeeded(from: legacyURL, to: targetURL)
+        XCTAssertFalse(migratedAgain)
+    }
+
+    func testStoreLocationManagerSkipsEmptyOrForeignLegacyStore() throws {
+        let appSupport = tempRoot.appendingPathComponent("AppSupportEmpty", isDirectory: true)
+        try FileManager.default.createDirectory(at: appSupport, withIntermediateDirectories: true)
+
+        let legacyURL = StoreLocationManager.defaultLegacyStoreURL(appSupportURL: appSupport)
+        let targetURL = StoreLocationManager.defaultDedicatedStoreURL(appSupportURL: appSupport)
+
+        // Empty SwiftData store (0 TrackedAnime rows) must NOT migrate
+        let schema = Schema([TrackedAnime.self])
+        let emptyConfig = ModelConfiguration(schema: schema, url: legacyURL, cloudKitDatabase: .none)
+        _ = try ModelContainer(for: schema, configurations: [emptyConfig])
+
+        XCTAssertFalse(StoreLocationManager.migrateLegacyStoreIfNeeded(from: legacyURL, to: targetURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: targetURL.path))
+
+        // Foreign / corrupted SQLite file missing ZTRACKEDANIME must NOT migrate
+        let foreignURL = tempRoot.appendingPathComponent("foreign.store")
+        let foreignTargetURL = tempRoot.appendingPathComponent("ForeignDest/Chibiori.store")
+        try Data("not-a-valid-chibiori-sqlite".utf8).write(to: foreignURL)
+        XCTAssertFalse(StoreLocationManager.migrateLegacyStoreIfNeeded(from: foreignURL, to: foreignTargetURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: foreignTargetURL.path))
+    }
+
+    // MARK: - CloudSyncService Shrinkage Guard, Snapshots, Previous Rotation & Async Restore
+
+    @MainActor
+    func testCloudSyncShrinkageGuardPreviousRotationAndSnapshots() async throws {
+        let cloudFolder = tempRoot.appendingPathComponent("CloudHardened", isDirectory: true)
+        let localFolder = tempRoot.appendingPathComponent("LocalHardened", isDirectory: true)
+        let syncService = CloudSyncService(folderURL: cloudFolder, localBackupFolderURL: localFolder)
+
+        XCTAssertTrue(CloudSyncService.shouldBlockShrinkageOverwrite(existingCount: 355, incomingCount: 1))
+        XCTAssertTrue(CloudSyncService.shouldBlockShrinkageOverwrite(existingCount: 10, incomingCount: 4))
+        XCTAssertFalse(CloudSyncService.shouldBlockShrinkageOverwrite(existingCount: 10, incomingCount: 5))
+        XCTAssertFalse(CloudSyncService.shouldBlockShrinkageOverwrite(existingCount: 5, incomingCount: 1))
+
+        let schema = Schema([TrackedAnime.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let ctx = ModelContext(container)
+
+        let twelveShows: [TrackedAnime] = (1...12).map { i in
+            let item = TrackedAnime(
+                malID: 1000 + i,
+                title: "Show \(i)",
+                synopsis: "",
+                coverImageRemoteURL: "https://example.com/\(i).jpg",
+                airingStatusRaw: "Finished Airing"
+            )
+            ctx.insert(item)
+            return item
+        }
+        try ctx.save()
+
+        syncService.performAutoCloudBackup(from: twelveShows)
+        try await waitUntilSyncIdle(syncService)
+
+        let syncFile = cloudFolder.appendingPathComponent("Chibiori_CloudSync.json")
+        let previousFile = cloudFolder.appendingPathComponent("Chibiori_CloudSync.previous.json")
+        let localMirrorFile = localFolder.appendingPathComponent("Chibiori_LocalBackup.json")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: syncFile.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: localMirrorFile.path))
+
+        // Auto backup with only 1 show MUST be blocked
+        syncService.performAutoCloudBackup(from: [twelveShows[0]], force: false)
+        try await waitUntilSyncIdle(syncService)
+        XCTAssertTrue(syncService.syncStatusText.contains("Auto-Sync Paused"))
+        let savedAfterBlocked = try JSONDecoder().decode(AnimeBackupRoot.self, from: Data(contentsOf: syncFile))
+        XCTAssertEqual(savedAfterBlocked.records.count, 12)
+
+        // Forced manual sync succeeds AND rotates previous 12-item file to .previous.json
+        syncService.performAutoCloudBackup(from: [twelveShows[0]], force: true)
+        try await waitUntilSyncIdle(syncService)
+        let savedAfterForce = try JSONDecoder().decode(AnimeBackupRoot.self, from: Data(contentsOf: syncFile))
+        let previousSaved = try JSONDecoder().decode(AnimeBackupRoot.self, from: Data(contentsOf: previousFile))
+        XCTAssertEqual(savedAfterForce.records.count, 1)
+        XCTAssertEqual(previousSaved.records.count, 12)
+
+        // Verify rolling snapshots are capped at 5
+        for count in [11, 10, 9, 8, 7, 6] {
+            let subset = Array(twelveShows.prefix(count))
+            syncService.performAutoCloudBackup(from: subset, force: true)
+            try await waitUntilSyncIdle(syncService)
+        }
+        let snapshots = try FileManager.default.contentsOfDirectory(atPath: localFolder.path)
+            .filter { $0.hasPrefix("Chibiori_Snapshot_") && $0.hasSuffix(".json") }
+        XCTAssertLessThanOrEqual(snapshots.count, 5)
+        XCTAssertGreaterThanOrEqual(snapshots.count, 1)
+    }
+
+    @MainActor
+    func testCloudSyncFallbackRestoreAndDelayedAsyncPolling() async throws {
+        let cloudFolder = tempRoot.appendingPathComponent("CloudFallback", isDirectory: true)
+        let localFolder = tempRoot.appendingPathComponent("LocalFallback", isDirectory: true)
+        try FileManager.default.createDirectory(at: cloudFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: localFolder, withIntermediateDirectories: true)
+
+        let syncService = CloudSyncService(folderURL: cloudFolder, localBackupFolderURL: localFolder)
+        let schema = Schema([TrackedAnime.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+
+        let sourceContainer = try ModelContainer(for: schema, configurations: [config])
+        let sourceCtx = ModelContext(sourceContainer)
+        let anime = TrackedAnime(
+            malID: 42424,
+            title: "Delayed Show",
+            synopsis: "Test",
+            coverImageRemoteURL: "https://example.com/42424.jpg",
+            airingStatusRaw: "Finished Airing"
+        )
+        sourceCtx.insert(anime)
+        try sourceCtx.save()
+
+        let validData = try BackupService.shared.generateExportData(from: [anime])
+
+        // 1) Corrupt iCloud file should fall back to local mirror
+        let syncFile = cloudFolder.appendingPathComponent("Chibiori_CloudSync.json")
+        let mirrorFile = localFolder.appendingPathComponent("Chibiori_LocalBackup.json")
+        try Data("{corrupt".utf8).write(to: syncFile)
+        try validData.write(to: mirrorFile)
+
+        let fallbackContainer = try ModelContainer(for: schema, configurations: [config])
+        let fallbackCtx = ModelContext(fallbackContainer)
+        XCTAssertTrue(syncService.autoRestoreIfLibraryEmpty(context: fallbackCtx))
+        XCTAssertEqual(try fallbackCtx.fetchCount(FetchDescriptor<TrackedAnime>()), 1)
+
+        // 2) Delayed iCloud file triggers async polling and invokes onRestored
+        try? FileManager.default.removeItem(at: syncFile)
+        try? FileManager.default.removeItem(at: mirrorFile)
+
+        let delayedContainer = try ModelContainer(for: schema, configurations: [config])
+        let delayedCtx = ModelContext(delayedContainer)
+        var restoredCallbackCount = 0
+
+        let immediate = syncService.autoRestoreIfLibraryEmpty(
+            context: delayedCtx,
+            pollIntervalNanoseconds: 25_000_000,
+            maxPollAttempts: 20,
+            onRestored: {
+                restoredCallbackCount += 1
+            }
+        )
+        XCTAssertFalse(immediate)
+
+        try await Task.sleep(nanoseconds: 60_000_000)
+        try validData.write(to: syncFile)
+
+        for _ in 0..<20 {
+            if restoredCallbackCount > 0 { break }
+            try await Task.sleep(nanoseconds: 25_000_000)
+        }
+        XCTAssertEqual(restoredCallbackCount, 1)
+        XCTAssertEqual(try delayedCtx.fetchCount(FetchDescriptor<TrackedAnime>()), 1)
+    }
+
+    @MainActor
+    private func waitUntilSyncIdle(_ syncService: CloudSyncService) async throws {
+        // Yield once so Task.detached starts and flips/completes cleanly
+        try await Task.sleep(nanoseconds: 20_000_000)
+        for _ in 0..<60 {
+            if !syncService.isSyncing {
+                return
+            }
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+    }
 }

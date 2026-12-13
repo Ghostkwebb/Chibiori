@@ -298,6 +298,53 @@ final class ChibioriTests: XCTestCase {
 
         let releaseZipOnly = GitHubRelease(tag_name: "v1.0.21", name: nil, body: nil, published_at: nil, html_url: "https://example.com", assets: [zip])
         XCTAssertEqual(releaseZipOnly.updateAsset, zip)
+
+        let script = UpdateManager.buildRelaunchScript(
+            currentPID: 12345,
+            newAppPath: "/tmp/Update Dir/Chibiori.app",
+            targetAppPath: "/Applications/Chibiori's.app",
+            tempDirPath: "/tmp/Update Dir"
+        )
+        XCTAssertTrue(script.contains("kill -0 12345"))
+        XCTAssertTrue(script.contains("kill -TERM 12345"))
+        XCTAssertTrue(script.contains("kill -KILL 12345"))
+        XCTAssertTrue(script.contains("'/Applications/Chibiori'\\''s.app'"))
+        XCTAssertTrue(script.contains("xattr -dr com.apple.quarantine"))
+        XCTAssertTrue(script.contains("open '/Applications/Chibiori'\\''s.app'"))
+    }
+
+    @MainActor
+    func testBackupServicePreservesStatusLastUpdatedAt() throws {
+        let schema = Schema([TrackedAnime.self])
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let ctx = ModelContext(container)
+
+        let fixedDate = Date(timeIntervalSince1970: 1_750_000_000)
+        let anime = TrackedAnime(
+            malID: 7777,
+            title: "Timestamp Show",
+            synopsis: "",
+            coverImageRemoteURL: "https://example.com/7777.jpg",
+            airingStatusRaw: "Finished Airing"
+        )
+        anime.statusLastUpdatedAt = fixedDate
+        ctx.insert(anime)
+        try ctx.save()
+
+        let exported = try BackupService.shared.generateExportData(from: [anime])
+        let container2 = try ModelContainer(for: schema, configurations: [config])
+        let ctx2 = ModelContext(container2)
+        let summary = try BackupService.shared.importBackup(data: exported, context: ctx2)
+        XCTAssertEqual(summary.insertedCount, 1)
+
+        let restored = try ctx2.fetch(FetchDescriptor<TrackedAnime>()).first
+        XCTAssertNotNil(restored)
+        XCTAssertEqual(
+            restored!.statusLastUpdatedAt.timeIntervalSince1970,
+            fixedDate.timeIntervalSince1970,
+            accuracy: 1.0
+        )
     }
 
     // MARK: - RelatedAnimeItem & DubbedLanguage Models

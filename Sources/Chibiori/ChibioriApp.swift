@@ -42,9 +42,11 @@ struct ChibioriApp: App {
             let schema = Schema([
                 TrackedAnime.self
             ])
-            // Local-only SQLite storage. iCloud sync is handled by CloudSyncService
-            // which writes a JSON file directly to iCloud Drive — no developer account needed.
-            let localConfig = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .none)
+            // Local-only SQLite storage in a dedicated Chibiori folder to avoid colliding
+            // with other unsandboxed SwiftData apps at ~/Library/Application Support/default.store.
+            // iCloud sync is handled by CloudSyncService via iCloud Drive + local backup mirrors.
+            let storeURL = StoreLocationManager.prepareDedicatedStoreURL()
+            let localConfig = ModelConfiguration(schema: schema, url: storeURL, cloudKitDatabase: .none)
             let modelContainer = try ModelContainer(for: schema, configurations: [localConfig])
             self.container = modelContainer
             self._libraryStore = State(initialValue: LibraryStore(modelContext: modelContainer.mainContext))
@@ -244,7 +246,9 @@ struct MainContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            if CloudSyncService.shared.autoRestoreIfLibraryEmpty(context: modelContext) {
+            if CloudSyncService.shared.autoRestoreIfLibraryEmpty(context: modelContext, onRestored: {
+                libraryStore.reload()
+            }) {
                 libraryStore.reload()
             }
             CloudSyncService.shared.backupIfNeeded(from: libraryStore.allAnime)

@@ -26,6 +26,7 @@ public struct AnimeBackupRecord: Codable, Identifiable, Sendable {
     public let dateAdded: String
     public let dateStarted: String?
     public let dateCompleted: String?
+    public let statusLastUpdatedAt: String?
     public let airingStatus: String
     public let totalEpisodes: Int?
     public let malScore: Double?
@@ -54,6 +55,7 @@ public struct AnimeBackupRecord: Codable, Identifiable, Sendable {
         dateAdded: String,
         dateStarted: String?,
         dateCompleted: String?,
+        statusLastUpdatedAt: String? = nil,
         airingStatus: String,
         totalEpisodes: Int?,
         malScore: Double?,
@@ -79,6 +81,7 @@ public struct AnimeBackupRecord: Codable, Identifiable, Sendable {
         self.dateAdded = dateAdded
         self.dateStarted = dateStarted
         self.dateCompleted = dateCompleted
+        self.statusLastUpdatedAt = statusLastUpdatedAt
         self.airingStatus = airingStatus
         self.totalEpisodes = totalEpisodes
         self.malScore = malScore

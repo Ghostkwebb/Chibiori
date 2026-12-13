@@ -224,7 +224,7 @@ public struct AnimeCardView: View, Equatable {
 
     @ViewBuilder
     private var bottomBadgesAndProgress: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 5) {
             HStack {
                 AiringStatusBadge(status: snapshot.airingStatus)
 
@@ -239,14 +239,6 @@ public struct AnimeCardView: View, Equatable {
                     .clipShape(Capsule())
             }
             .padding(.horizontal, 6)
-            .padding(.top, 14)
-            .background(
-                LinearGradient(
-                    colors: [Color.clear, Color.black.opacity(0.85)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
 
             if let total = snapshot.totalEpisodes, total > 0 {
                 let progress = min(1.0, max(0.0, CGFloat(snapshot.currentEpisodeProgress) / CGFloat(total)))
@@ -268,9 +260,16 @@ public struct AnimeCardView: View, Equatable {
                         .frame(height: 3)
                 }
                 .padding(.horizontal, 6)
-                .padding(.bottom, 5)
-                .background(Color.black.opacity(0.85))
             }
         }
+        .padding(.top, 18)
+        .padding(.bottom, 6)
+        .background(
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.85)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 }

@@ -26,6 +26,7 @@ public final class BackupService: Sendable {
                 dateAdded: AnimeBackupRecord.formatDate(anime.dateAdded) ?? AnimeBackupRecord.formatDate(Date())!,
                 dateStarted: AnimeBackupRecord.formatDate(anime.dateStarted),
                 dateCompleted: AnimeBackupRecord.formatDate(anime.dateCompleted),
+                statusLastUpdatedAt: AnimeBackupRecord.formatDate(anime.statusLastUpdatedAt),
                 airingStatus: anime.airingStatusRaw,
                 totalEpisodes: anime.totalEpisodes,
                 malScore: anime.malScore,
@@ -83,6 +84,7 @@ public final class BackupService: Sendable {
             let addedDate = AnimeBackupRecord.parseDate(record.dateAdded) ?? Date()
             let startedDate = AnimeBackupRecord.parseDate(record.dateStarted)
             let completedDate = AnimeBackupRecord.parseDate(record.dateCompleted)
+            let statusUpdatedDate = AnimeBackupRecord.parseDate(record.statusLastUpdatedAt) ?? completedDate ?? startedDate ?? addedDate
 
             if let existing = existingMap[record.malID] {
                 // Update existing record
@@ -109,7 +111,7 @@ public final class BackupService: Sendable {
                 if let bt = record.broadcastTimeUTC { existing.broadcastTimeUTC = bt }
                 if let dubs = record.dubbedLanguages { existing.dubbedLanguages = dubs }
                 if let banner = record.bannerImageRemoteURL { existing.bannerImageRemoteURL = banner }
-                existing.statusLastUpdatedAt = Date()
+                existing.statusLastUpdatedAt = statusUpdatedDate
                 updated += 1
             } else {
                 // Insert new record
@@ -139,7 +141,7 @@ public final class BackupService: Sendable {
                 newAnime.dateAdded = addedDate
                 newAnime.dateStarted = startedDate
                 newAnime.dateCompleted = completedDate
-                newAnime.statusLastUpdatedAt = Date()
+                newAnime.statusLastUpdatedAt = statusUpdatedDate
 
                 context.insert(newAnime)
                 inserted += 1

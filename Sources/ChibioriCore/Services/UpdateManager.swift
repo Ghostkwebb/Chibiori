@@ -250,21 +250,44 @@ public final class UpdateManager: NSObject {
         "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    /// Spawns a detached background shell helper to replace the running bundle and launch the new version.
-    private func executeRelaunchHelper(newAppURL: URL, targetAppURL: URL, tempDir: URL) {
-        let currentPID = ProcessInfo.processInfo.processIdentifier
-        let quotedTarget = Self.shellSingleQuoted(targetAppURL.path)
-        let quotedNewApp = Self.shellSingleQuoted(newAppURL.path)
-        let quotedTempDir = Self.shellSingleQuoted(tempDir.path)
+    public static func buildRelaunchScript(
+        currentPID: Int32,
+        newAppPath: String,
+        targetAppPath: String,
+        tempDirPath: String
+    ) -> String {
+        let quotedTarget = shellSingleQuoted(targetAppPath)
+        let quotedNewApp = shellSingleQuoted(newAppPath)
+        let quotedTempDir = shellSingleQuoted(tempDirPath)
 
-        let scriptContent = """
+        return """
         #!/bin/bash
-        for i in {1..100}; do
+        for i in {1..50}; do
             if ! kill -0 \(currentPID) 2>/dev/null; then
                 break
             fi
             sleep 0.1
         done
+
+        if kill -0 \(currentPID) 2>/dev/null; then
+            kill -TERM \(currentPID) 2>/dev/null || true
+            for i in {1..30}; do
+                if ! kill -0 \(currentPID) 2>/dev/null; then
+                    break
+                fi
+                sleep 0.1
+            done
+        fi
+
+        if kill -0 \(currentPID) 2>/dev/null; then
+            kill -KILL \(currentPID) 2>/dev/null || true
+            for i in {1..20}; do
+                if ! kill -0 \(currentPID) 2>/dev/null; then
+                    break
+                fi
+                sleep 0.1
+            done
+        fi
 
         sleep 0.2
 
@@ -275,6 +298,17 @@ public final class UpdateManager: NSObject {
         xattr -dr com.apple.quarantine \(quotedTarget) 2>/dev/null || true
         open \(quotedTarget)
         """
+    }
+
+    /// Spawns a detached background shell helper to replace the running bundle and launch the new version.
+    private func executeRelaunchHelper(newAppURL: URL, targetAppURL: URL, tempDir: URL) {
+        let currentPID = ProcessInfo.processInfo.processIdentifier
+        let scriptContent = Self.buildRelaunchScript(
+            currentPID: currentPID,
+            newAppPath: newAppURL.path,
+            targetAppPath: targetAppURL.path,
+            tempDirPath: tempDir.path
+        )
 
         let helperScriptURL = FileManager.default.temporaryDirectory.appendingPathComponent("chibiori_relaunch.sh")
         try? scriptContent.write(to: helperScriptURL, atomically: true, encoding: .utf8)
@@ -286,12 +320,29 @@ public final class UpdateManager: NSObject {
 
         let launchProcess = Process()
         launchProcess.executableURL = URL(fileURLWithPath: "/usr/bin/nohup")
-        launchProcess.arguments = [helperScriptURL.path]
+        launchProcess.arguments = ["/bin/bash", helperScriptURL.path]
+        launchProcess.currentDirectoryURL = FileManager.default.temporaryDirectory
+        launchProcess.standardInput = FileHandle.nullDevice
+        launchProcess.standardOutput = FileHandle.nullDevice
+        launchProcess.standardError = FileHandle.nullDevice
         try? launchProcess.run()
 
-        // Gracefully terminate AppKit so pending delegates/stores can flush before the helper swaps the bundle
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        // Dismiss the update sheet and any attached sheets so AppKit doesn't block termination.
+        self.showUpdateSheet = false
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet {
+                window.endSheet(sheet)
+            }
+        }
+
+        // Gracefully terminate AppKit so pending delegates/stores can flush before the helper swaps the bundle.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
             NSApp.terminate(nil)
+        }
+
+        // Guaranteed fallback if AppKit still refuses to terminate.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            exit(0)
         }
     }
 }
