@@ -254,11 +254,26 @@ public actor AniListClient {
     private static let endpoint = URL(string: "https://graphql.anilist.co")!
 
     private let session: URLSession
+    private let usesDefaultSession: Bool
     private let minimumInterval: TimeInterval
     private var nextAllowedRequestTime: Date = .distantPast
 
-    public init(session: URLSession = .shared, minimumInterval: TimeInterval = 0.25) {
-        self.session = session
+    private static func makeDefaultSession() -> URLSession {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        config.httpMaximumConnectionsPerHost = 4
+        config.waitsForConnectivity = false
+        return URLSession(configuration: config)
+    }
+
+    public init(session: URLSession? = nil, minimumInterval: TimeInterval = 0.25) {
+        if let session {
+            self.session = session
+            self.usesDefaultSession = false
+        } else {
+            self.session = Self.makeDefaultSession()
+            self.usesDefaultSession = true
+        }
         self.minimumInterval = minimumInterval
     }
 
@@ -567,6 +582,10 @@ public actor AniListClient {
     }
 
     public func fetchBatchRelations(malIDs: [Int]) async -> [AniListMediaNodeDTO] {
+        (try? await fetchBatchRelationsThrowing(malIDs: malIDs)) ?? []
+    }
+
+    public func fetchBatchRelationsThrowing(malIDs: [Int]) async throws -> [AniListMediaNodeDTO] {
         guard !malIDs.isEmpty else { return [] }
         let gql = """
         query ($ids: [Int]) {
@@ -574,19 +593,18 @@ public actor AniListClient {
             media(idMal_in: $ids, type: ANIME) {
               idMal
               title { romaji english native }
-              synonyms
               relations {
                 edges {
                   relationType
                   node {
                     id
                     idMal
+                    type
+                    format
                     title { romaji english native }
-                    synonyms
                     status
                     season
                     seasonYear
-                    description
                     coverImage { large }
                   }
                 }
@@ -595,12 +613,13 @@ public actor AniListClient {
           }
         }
         """
-        let payload: AniListPagePayload<AniListMediaNodeDTO>? = try? await execute(
+        let payload: AniListPagePayload<AniListMediaNodeDTO> = try await execute(
             query: gql,
             variables: ["ids": .intArray(malIDs)],
-            timeout: 10.0
+            timeout: 20.0,
+            maxRetries: 2
         )
-        return payload?.Page?.media ?? []
+        return payload.Page?.media ?? []
     }
 
     public func fetchVoiceLanguages(malId: Int) async -> (country: String?, languages: [String])? {
@@ -664,12 +683,30 @@ public actor AniListClient {
 
             var request = URLRequest(url: Self.endpoint, cachePolicy: .useProtocolCachePolicy, timeoutInterval: timeout)
             request.httpMethod = "POST"
+            request.assumesHTTP3Capable = false
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
             request.setValue("Chibiori-macOS/1.0", forHTTPHeaderField: "User-Agent")
             request.httpBody = httpBody
 
-            let (data, response) = try await session.data(for: request)
+            let activeSession: URLSession = (attempt > 0 && usesDefaultSession)
+                ? URLSession(configuration: .ephemeral)
+                : session
+
+            let data: Data
+            let response: URLResponse
+            do {
+                (data, response) = try await activeSession.data(for: request)
+            } catch let urlError as URLError {
+                if attempt < maxRetries,
+                   urlError.code == .timedOut || urlError.code == .networkConnectionLost || urlError.code == .cannotConnectToHost {
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    continue
+                }
+                throw urlError
+            }
+
             guard let http = response as? HTTPURLResponse else {
                 throw APIError.invalidResponse(statusCode: -1)
             }

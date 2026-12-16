@@ -117,6 +117,9 @@ public final class SequelAlertService {
     }
     public var isScanning: Bool = false
     public var lastScannedDate: Date? = nil
+    public var scanError: String? = nil
+    public var scannedCount: Int = 0
+    public var totalScanCount: Int = 0
 
     private let cacheFileURL: URL
     private let defaults: UserDefaults
@@ -190,10 +193,44 @@ public final class SequelAlertService {
         await scanForSequels(completedItems: parentItems, existingTrackedIDs: existingTrackedIDs)
     }
 
-    /// Scans pre-extracted parent items in capped-concurrency batches of 45 MAL IDs.
+    private struct BatchQueryResult: Sendable {
+        let chunkCount: Int
+        let items: [SequelAlertItem]
+        let failed: Bool
+    }
+
+    private static func statusSortPriority(_ status: String) -> Int {
+        switch status {
+        case "NOT_YET_RELEASED": return 0
+        case "RELEASING": return 1
+        case "FINISHED": return 2
+        default: return 3
+        }
+    }
+
+    private static func sortAlerts(_ items: [SequelAlertItem]) -> [SequelAlertItem] {
+        items.sorted { lhs, rhs in
+            let lPri = statusSortPriority(lhs.sequelStatus)
+            let rPri = statusSortPriority(rhs.sequelStatus)
+            if lPri != rPri { return lPri < rPri }
+
+            let lYear = lhs.airingSeasonYear ?? ""
+            let rYear = rhs.airingSeasonYear ?? ""
+            if lYear != rYear {
+                if lYear.isEmpty { return false }
+                if rYear.isEmpty { return true }
+                return lYear > rYear
+            }
+            return lhs.sequelTitle.localizedCaseInsensitiveCompare(rhs.sequelTitle) == .orderedAscending
+        }
+    }
+
+    /// Scans pre-extracted parent items in capped-concurrency batches of 50 MAL IDs.
     public func scanForSequels(completedItems: [ParentAnimeInfo], existingTrackedIDs: Set<Int>) async {
         guard !isScanning else { return }
         isScanning = true
+        scanError = nil
+        scannedCount = 0
         defer { isScanning = false }
 
         var alertMap: [Int: SequelAlertItem] = [:]
@@ -204,11 +241,15 @@ public final class SequelAlertService {
         var parentAnimeMap: [Int: ParentAnimeInfo] = [:]
         var malIDs: [Int] = []
         for item in completedItems where item.malID > 0 {
-            parentAnimeMap[item.malID] = item
-            malIDs.append(item.malID)
+            if parentAnimeMap[item.malID] == nil {
+                parentAnimeMap[item.malID] = item
+                malIDs.append(item.malID)
+            }
         }
 
-        let chunkSize = 45
+        totalScanCount = malIDs.count
+
+        let chunkSize = 50
         let chunks = stride(from: 0, to: malIDs.count, by: chunkSize).map {
             Array(malIDs[$0..<min($0 + chunkSize, malIDs.count)])
         }
@@ -216,8 +257,10 @@ public final class SequelAlertService {
         let minimumRecentYear = Calendar.current.component(.year, from: Date()) - 1
         let maxConcurrent = 2
         var nextChunkIndex = 0
+        var successfulChunks = 0
+        var failedChunks = 0
 
-        await withTaskGroup(of: [SequelAlertItem].self) { group in
+        await withTaskGroup(of: BatchQueryResult.self) { group in
             let initialCount = min(maxConcurrent, chunks.count)
             while nextChunkIndex < initialCount {
                 let chunk = chunks[nextChunkIndex]
@@ -231,10 +274,20 @@ public final class SequelAlertService {
                 }
             }
 
-            for await batchResults in group {
-                for item in batchResults {
-                    alertMap[item.sequelMalId] = item
+            for await batchResult in group {
+                scannedCount += batchResult.chunkCount
+                if batchResult.failed {
+                    failedChunks += 1
+                } else {
+                    successfulChunks += 1
+                    for item in batchResult.items {
+                        alertMap[item.sequelMalId] = item
+                    }
+                    self.isLoadingFromDisk = true
+                    self.alerts = Self.sortAlerts(Array(alertMap.values))
+                    self.isLoadingFromDisk = false
                 }
+
                 if nextChunkIndex < chunks.count {
                     let chunk = chunks[nextChunkIndex]
                     nextChunkIndex += 1
@@ -249,9 +302,16 @@ public final class SequelAlertService {
             }
         }
 
-        self.alerts = Array(alertMap.values).sorted {
-            ($0.airingSeasonYear ?? "") < ($1.airingSeasonYear ?? "")
+        if successfulChunks == 0 && failedChunks > 0 {
+            self.scanError = "Could not reach AniList to check for sequels. Check your connection and try again."
+            return
         }
+
+        if failedChunks > 0 {
+            self.scanError = "Partial scan: \(failedChunks) of \(chunks.count) batches failed. Tap Refresh to retry."
+        }
+
+        self.alerts = Self.sortAlerts(Array(alertMap.values))
         self.lastScannedDate = Date()
     }
 
@@ -259,8 +319,14 @@ public final class SequelAlertService {
         for malIDs: [Int],
         parentAnimeMap: [Int: ParentAnimeInfo],
         minimumRecentYear: Int
-    ) async -> [SequelAlertItem] {
-        let mediaList = await aniList.fetchBatchRelations(malIDs: malIDs)
+    ) async -> BatchQueryResult {
+        let mediaList: [AniListMediaNodeDTO]
+        do {
+            mediaList = try await aniList.fetchBatchRelationsThrowing(malIDs: malIDs)
+        } catch {
+            return BatchQueryResult(chunkCount: malIDs.count, items: [], failed: true)
+        }
+
         var items: [SequelAlertItem] = []
 
         for media in mediaList {
@@ -274,6 +340,14 @@ public final class SequelAlertService {
                 let relType = edge.relationType ?? ""
                 guard relType == "SEQUEL" || relType == "SIDE_STORY" || relType == "ALTERNATIVE" else { continue }
                 guard let node = edge.node else { continue }
+
+                if let type = node.type?.uppercased(), type != "ANIME" {
+                    continue
+                }
+                if let format = node.format?.uppercased(),
+                   format == "MANGA" || format == "NOVEL" || format == "ONE_SHOT" || format == "MUSIC" {
+                    continue
+                }
 
                 let status = node.status ?? ""
                 let seasonYear = node.seasonYear
@@ -325,6 +399,6 @@ public final class SequelAlertService {
             }
         }
 
-        return items
+        return BatchQueryResult(chunkCount: malIDs.count, items: items, failed: false)
     }
 }

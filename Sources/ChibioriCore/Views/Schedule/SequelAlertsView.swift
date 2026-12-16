@@ -39,7 +39,9 @@ public struct SequelAlertsView: View {
                             HStack(spacing: 10) {
                                 ProgressView()
                                     .scaleEffect(0.85)
-                                Text("Scanning upcoming sequels for your completed anime...")
+                                Text(service.totalScanCount > 0
+                                     ? "Scanning completed anime for sequels (\(service.scannedCount)/\(service.totalScanCount))..."
+                                     : "Scanning upcoming sequels for your completed anime...")
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
                                 Spacer()
@@ -48,16 +50,36 @@ public struct SequelAlertsView: View {
                             .glassCard(cornerRadius: 12)
                         }
 
+                        if let error = service.scanError, !service.isScanning {
+                            HStack(spacing: 10) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .foregroundStyle(.orange)
+                                Text(error)
+                                    .font(.system(size: 12, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Retry") {
+                                    scanNow()
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                            .padding(14)
+                            .glassCard(cornerRadius: 12)
+                        }
+
                         if displayedAlerts.isEmpty && !service.isScanning {
                             VStack(spacing: 12) {
-                                Image(systemName: "sparkles.tv")
+                                Image(systemName: service.scanError != nil ? "wifi.exclamationmark" : "sparkles.tv")
                                     .font(.system(size: 40))
-                                    .foregroundStyle(.secondary)
-                                Text(service.alerts.isEmpty ? "No Upcoming Sequels Found" : "All Caught Up!")
+                                    .foregroundStyle(service.scanError != nil ? .orange : .secondary)
+                                Text(service.scanError != nil
+                                     ? "Couldn't Scan for Sequels"
+                                     : (service.alerts.isEmpty ? "No Upcoming Sequels Found" : "All Caught Up!"))
                                     .font(.system(size: 15, weight: .bold))
-                                Text(service.alerts.isEmpty
-                                     ? "When a new season is announced for any anime in your Completed list, it will appear here."
-                                     : "You've added all currently announced upcoming sequels to your library!")
+                                Text(service.scanError
+                                     ?? (service.alerts.isEmpty
+                                         ? "When a new season is announced for any anime in your Completed list, it will appear here."
+                                         : "You've added all currently announced upcoming sequels to your library!"))
                                     .font(.system(size: 12))
                                     .foregroundStyle(.secondary)
                                     .multilineTextAlignment(.center)
@@ -67,7 +89,7 @@ public struct SequelAlertsView: View {
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: "arrow.clockwise")
-                                        Text("Scan Completed Anime Now")
+                                        Text(service.scanError != nil ? "Retry Scan" : "Scan Completed Anime Now")
                                     }
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
@@ -284,12 +306,12 @@ private struct SequelAlertCard: View {
             // Info
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
-                    Text("SEQUEL ANNOUNCED")
+                    Text(statusBadgeTitle)
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(.purple)
+                        .foregroundStyle(statusBadgeColor)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.purple.opacity(0.18))
+                        .background(statusBadgeColor.opacity(0.18))
                         .clipShape(Capsule())
 
                     if let airing = alert.airingSeasonYear {
@@ -350,6 +372,24 @@ private struct SequelAlertCard: View {
         .contentShape(Rectangle())
         .onTapGesture {
             onSelect()
+        }
+    }
+
+    private var statusBadgeTitle: String {
+        switch alert.sequelStatus {
+        case "NOT_YET_RELEASED": return "SEQUEL ANNOUNCED"
+        case "RELEASING": return "AIRING NOW"
+        case "FINISHED": return "RELEASED"
+        default: return "SEQUEL"
+        }
+    }
+
+    private var statusBadgeColor: Color {
+        switch alert.sequelStatus {
+        case "NOT_YET_RELEASED": return .purple
+        case "RELEASING": return .green
+        case "FINISHED": return .cyan
+        default: return .purple
         }
     }
 }

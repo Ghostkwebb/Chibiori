@@ -52,6 +52,106 @@ final class ServicesAndCachingTests: XCTestCase {
         XCTAssertEqual(reloaded.alerts, [alert])
     }
 
+    @MainActor
+    func testSequelAlertServiceFiltersAnimeRetriesTimeoutsAndPreservesCacheOnFailure() async throws {
+        let suiteName = "ChibioriTests.SequelRetry.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let lock = NSLock()
+        nonisolated(unsafe) var attemptCount = 0
+        nonisolated(unsafe) var forceAllFail = false
+
+        let session = MockURLProtocol.makeSession { _ in
+            let currentAttempt: Int = lock.withLock {
+                attemptCount += 1
+                return attemptCount
+            }
+            let shouldFail: Bool = lock.withLock { forceAllFail }
+            if shouldFail || currentAttempt == 1 {
+                throw URLError(.timedOut)
+            }
+
+            let payload = """
+            {
+              "data": {
+                "Page": {
+                  "media": [
+                    {
+                      "idMal": 54492,
+                      "title": { "romaji": "Kusuriya no Hitorigoto", "english": "The Apothecary Diaries", "native": "薬屋のひとりごと" },
+                      "relations": {
+                        "edges": [
+                          {
+                            "relationType": "ALTERNATIVE",
+                            "node": {
+                              "id": 107562,
+                              "idMal": 99001,
+                              "type": "MANGA",
+                              "format": "MANGA",
+                              "title": { "romaji": "Kusuriya Manga", "english": "Apothecary Manga" },
+                              "status": "RELEASING",
+                              "seasonYear": 2017
+                            }
+                          },
+                          {
+                            "relationType": "SEQUEL",
+                            "node": {
+                              "id": 176301,
+                              "idMal": 58514,
+                              "type": "ANIME",
+                              "format": "TV",
+                              "title": { "romaji": "Kusuriya no Hitorigoto 2nd Season", "english": "The Apothecary Diaries Season 2" },
+                              "status": "FINISHED",
+                              "season": "WINTER",
+                              "seasonYear": 2025
+                            }
+                          },
+                          {
+                            "relationType": "SEQUEL",
+                            "node": {
+                              "id": 199999,
+                              "idMal": 64546,
+                              "type": "ANIME",
+                              "format": "TV",
+                              "title": { "romaji": "Kusuriya Sequel Announced", "english": "Apothecary Season 3" },
+                              "status": "NOT_YET_RELEASED",
+                              "seasonYear": 2027
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+            """
+            return MockStubResponse(body: Data(payload.utf8))
+        }
+        defer { MockURLProtocol.unregister(session: session) }
+
+        let aniList = AniListClient(session: session, minimumInterval: 0)
+        let cacheFileURL = tempRoot.appendingPathComponent("sequel_retry_alerts.json")
+        let service = SequelAlertService(cacheFileURL: cacheFileURL, defaults: defaults, aniList: aniList)
+
+        let parents = [ParentAnimeInfo(malID: 54492, title: "Kusuriya no Hitorigoto", english: "The Apothecary Diaries")]
+        await service.scanForSequels(completedItems: parents, existingTrackedIDs: [54492])
+
+        XCTAssertNil(service.scanError)
+        XCTAssertEqual(service.scannedCount, 1)
+        XCTAssertEqual(service.totalScanCount, 1)
+        XCTAssertEqual(service.alerts.count, 2)
+        // NOT_YET_RELEASED should sort before FINISHED, and MANGA must be excluded
+        XCTAssertEqual(service.alerts.map(\.sequelMalId), [64546, 58514])
+
+        // Now simulate total network failure: error should surface while cached alerts stay intact
+        lock.withLock { forceAllFail = true }
+        await service.scanForSequels(completedItems: parents, existingTrackedIDs: [54492])
+        XCTAssertNotNil(service.scanError)
+        XCTAssertEqual(service.alerts.map(\.sequelMalId), [64546, 58514])
+    }
+
     // MARK: - CloudSyncService Isolated Backup & Auto-Restore
 
     @MainActor
