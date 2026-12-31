@@ -1,0 +1,93 @@
+{
+  "features" : [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.48340,0.69531,0.84814,1.00000",
+          "display-p3:0.16882,0.25537,0.53320,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:0.21441,0.30919,0.37585,1.00000",
+          "display-p3:0.05424,0.08269,0.17270,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "image-name" : "02_Mascot 2.png",
+          "name" : "02_Mascot 2",
+          "position" : {
+            "scale" : 0.68,
+            "translation-in-points" : [
+              -52,
+              80
+            ]
+          }
+        }
+      ],
+      "lighting" : "combined",
+      "refractivity" : {
+        "depth" : 0.3195703125,
+        "enabled" : true,
+        "strength" : -1
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 1.2
+      },
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.4
+      }
+    },
+    {
+      "layers" : [
+        {
+          "image-name" : "01_Accents 2.png",
+          "name" : "01_Accents 2",
+          "position" : {
+            "scale" : 0.63,
+            "translation-in-points" : [
+              -24,
+              0
+            ]
+          }
+        }
+      ],
+      "lighting" : "combined",
+      "refractivity" : {
+        "depth" : 0.7518359375,
+        "enabled" : true,
+        "strength" : -0.7178515625
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : false,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

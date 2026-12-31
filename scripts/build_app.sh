@@ -38,9 +38,35 @@ echo "📦 Copying binary from: $BINARY_PATH"
 cp "$BINARY_PATH" "$MACOS/Chibiori"
 chmod +x "$MACOS/Chibiori"
 
-# Copy Icon
+# Copy Fallback Icon (.icns)
 if [ -f "$DIR/Chibiori_Logo.icns" ]; then
     cp "$DIR/Chibiori_Logo.icns" "$RESOURCES/Chibiori_Logo.icns"
+fi
+
+# Compile native macOS Liquid Glass App Icon (.icon) into Assets.car when supported
+ICON_NAME_PLIST=""
+if [ -d "$DIR/icons/new_logo_chibiori.icon" ] && xcrun --find actool >/dev/null 2>&1; then
+    echo "🎨 Compiling Liquid Glass app icon (new_logo_chibiori.icon)..."
+    if xcrun actool "$DIR/icons/new_logo_chibiori.icon" \
+        --compile "$RESOURCES" \
+        --output-format human-readable-text \
+        --notices --warnings --errors \
+        --output-partial-info-plist "$CONTENTS/icon_partial.plist" \
+        --app-icon new_logo_chibiori \
+        --include-all-app-icons \
+        --enable-on-demand-resources NO \
+        --development-region en \
+        --target-device mac \
+        --minimum-deployment-target 14.0 \
+        --platform macosx; then
+        rm -f "$CONTENTS/icon_partial.plist" "$RESOURCES/new_logo_chibiori.icns"
+        if [ -f "$RESOURCES/Assets.car" ]; then
+            ICON_NAME_PLIST=$'    <key>CFBundleIconName</key>\n    <string>new_logo_chibiori</string>'
+        fi
+    else
+        echo "⚠️  actool could not compile .icon bundle; falling back to Chibiori_Logo.icns"
+        rm -f "$CONTENTS/icon_partial.plist"
+    fi
 fi
 
 # Copy Dub Datasets
@@ -69,6 +95,7 @@ cat << EOF > "$CONTENTS/Info.plist"
     <string>Chibiori</string>
     <key>CFBundleIconFile</key>
     <string>Chibiori_Logo</string>
+${ICON_NAME_PLIST}
     <key>CFBundleIdentifier</key>
     <string>com.ghostkwebb.chibiori</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -80,9 +107,9 @@ cat << EOF > "$CONTENTS/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.24</string>
+    <string>1.0.25</string>
     <key>CFBundleVersion</key>
-    <string>25</string>
+    <string>26</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>DTSDKName</key>

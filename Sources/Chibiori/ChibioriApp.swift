@@ -28,14 +28,17 @@ struct ChibioriApp: App {
     let container: ModelContainer
 
     init() {
-        // Set macOS application dock icon from Chibiori_Logo.icns
-        let workingDirIcon = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("Chibiori_Logo.icns")
-        let icnsURL = Bundle.main.url(forResource: "Chibiori_Logo", withExtension: "icns")
-            ?? Bundle.main.resourceURL?.appendingPathComponent("Chibiori_Logo.icns")
-            ?? workingDirIcon
-        if let iconImage = NSImage(contentsOf: icnsURL) {
-            NSApplication.shared.applicationIconImage = iconImage
+        // Only override applicationIconImage when running unbundled (e.g. `swift run Chibiori`)
+        // so packaged `.app` bundles keep macOS 26's native Liquid Glass `Assets.car` icon.
+        if Bundle.main.bundleURL.pathExtension != "app" {
+            let workingDirIcon = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+                .appendingPathComponent("Chibiori_Logo.icns")
+            let icnsURL = Bundle.main.url(forResource: "Chibiori_Logo", withExtension: "icns")
+                ?? Bundle.main.resourceURL?.appendingPathComponent("Chibiori_Logo.icns")
+                ?? workingDirIcon
+            if let iconImage = NSImage(contentsOf: icnsURL) {
+                NSApplication.shared.applicationIconImage = iconImage
+            }
         }
 
         do {
