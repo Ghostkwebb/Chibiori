@@ -27,3 +27,6 @@ rw.*.dmg
 .idea/
 *.swp
 *~
+
+# Local Master Art Assets
+in-app-images/

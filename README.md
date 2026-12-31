@@ -21,6 +21,12 @@
 
 </div>
 
+<br />
+
+<div align="center">
+  <img src="docs/screenshots/library_grid.png" alt="Chibiori Poster Grid" width="95%" />
+</div>
+
 ---
 
 > [!IMPORTANT]
@@ -33,8 +39,36 @@
 - **Sequel & Season 2 Alerts**: Scans your completed list in parallel AniList batches with live progress and streaming results. Filters out manga and light novels so only anime sequels and spin-offs appear, labeled **Announced**, **Airing Now**, or **Released**.
 - **Weekly Airing Calendar & Discovery**: Follow currently airing shows by broadcast day and search anime online across AniList and MyAnimeList.
 - **Rich Inspector**: Related seasons & franchise explorer, dubbed audio language tags with a custom dub editor, English/Romaji/Native titles with per-anime custom overrides, personal ratings, episode progress, and notes.
+- **Custom Chibiori Mascot Art**: Hand-tuned transparent mascot artwork across empty states, errors, the About window, the Check Updates modal, and an adaptive peeking mascot above the sidebar footer (click to open **About Chibiori**; hides automatically on short windows or when a hero empty state is visible).
 - **Private Local Storage & Hardened Backups**: Stores your library in a dedicated SwiftData database (`~/Library/Application Support/Chibiori/Chibiori.store`), mirrors backups to iCloud Drive (`Chibiori_CloudSync.json` + `.previous.json`) and local rolling snapshots (`~/Library/Application Support/Chibiori/Backups/`), blocks accidental overwrite from a drastically smaller library, and supports JSON import/export plus MyAnimeList XML import.
 - **In-App Updates**: Check for, download, install, and relaunch new versions directly from GitHub Releases.
+
+## Screenshots
+
+### Compact Table View
+<div align="center">
+  <img src="docs/screenshots/library_table.png" alt="Compact Table View" width="92%" />
+</div>
+
+### Sequel & Season 2 Alerts
+<div align="center">
+  <img src="docs/screenshots/sequel_alerts.png" alt="Sequel and Season 2 Alerts" width="92%" />
+</div>
+
+### Weekly Airing Calendar
+<div align="center">
+  <img src="docs/screenshots/weekly_calendar.png" alt="Weekly Airing Calendar" width="92%" />
+</div>
+
+### Discover & Search
+<div align="center">
+  <img src="docs/screenshots/discover_search.png" alt="Discover and Search" width="92%" />
+</div>
+
+### Empty States & Mascot Art
+<div align="center">
+  <img src="docs/screenshots/empty_state.png" alt="Empty State with Mascot Art" width="92%" />
+</div>
 
 ## Installation
 

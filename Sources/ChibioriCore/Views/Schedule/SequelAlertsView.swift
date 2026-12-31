@@ -68,38 +68,23 @@ public struct SequelAlertsView: View {
                         }
 
                         if displayedAlerts.isEmpty && !service.isScanning {
-                            VStack(spacing: 12) {
-                                Image(systemName: service.scanError != nil ? "wifi.exclamationmark" : "sparkles.tv")
-                                    .font(.system(size: 40))
-                                    .foregroundStyle(service.scanError != nil ? .orange : .secondary)
-                                Text(service.scanError != nil
-                                     ? "Couldn't Scan for Sequels"
-                                     : (service.alerts.isEmpty ? "No Upcoming Sequels Found" : "All Caught Up!"))
-                                    .font(.system(size: 15, weight: .bold))
-                                Text(service.scanError
-                                     ?? (service.alerts.isEmpty
-                                         ? "When a new season is announced for any anime in your Completed list, it will appear here."
-                                         : "You've added all currently announced upcoming sequels to your library!"))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-
-                                Button {
-                                    scanNow()
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: "arrow.clockwise")
-                                        Text(service.scanError != nil ? "Retry Scan" : "Scan Completed Anime Now")
-                                    }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .padding(.top, 6)
+                            MascotStateView(
+                                asset: service.scanError != nil ? .error : .caughtUp,
+                                title: service.scanError != nil
+                                    ? "Couldn't Scan for Sequels"
+                                    : (service.alerts.isEmpty ? "No Upcoming Sequels Found" : "All Caught Up!"),
+                                message: service.scanError
+                                    ?? (service.alerts.isEmpty
+                                        ? "When a new season is announced for any anime in your Completed list, it will appear here."
+                                        : "You've added all currently announced upcoming sequels to your library!"),
+                                style: .hero,
+                                actionTitle: service.scanError != nil ? "Retry Scan" : "Scan Completed Anime Now",
+                                actionIcon: "arrow.clockwise"
+                            ) {
+                                scanNow()
                             }
                             .frame(maxWidth: .infinity)
-                            .padding(32)
-                            .glassCard(cornerRadius: 16)
+                            .padding(.vertical, 36)
                         } else if !displayedAlerts.isEmpty {
                             // List of Sequel Alerts
                             LazyVStack(spacing: 14) {

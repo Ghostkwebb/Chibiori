@@ -208,41 +208,31 @@ public struct LibraryContainerView: View {
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 14) {
-            Image(systemName: watchStatusFilter?.systemImage ?? "film.stack")
-                .font(.system(size: 46))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [Color.cyan, Color.purple],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-
-            Text(emptyStateTitle)
-                .font(.system(size: 16, weight: .bold))
-
-            Text(emptyStateDescription)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 320)
-
-            Button {
-                navState.selectedSidebar = .search
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                    Text("Search Anime")
+        Group {
+            if !navState.librarySearchQuery.isEmpty {
+                MascotStateView(
+                    asset: .searchEmpty,
+                    title: emptyStateTitle,
+                    message: emptyStateDescription,
+                    style: .hero,
+                    actionTitle: "Clear Search",
+                    actionIcon: "xmark.circle"
+                ) {
+                    navState.librarySearchQuery = ""
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+            } else {
+                MascotStateView(
+                    asset: .listEmpty,
+                    title: emptyStateTitle,
+                    message: emptyStateDescription,
+                    style: .hero,
+                    actionTitle: "Search Anime",
+                    actionIcon: "magnifyingglass"
+                ) {
+                    navState.selectedSidebar = .search
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .padding(.top, 4)
         }
-        .padding(32)
-        .glassCard(cornerRadius: 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

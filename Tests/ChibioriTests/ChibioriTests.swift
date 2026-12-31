@@ -382,4 +382,23 @@ final class ChibioriTests: XCTestCase {
         XCTAssertTrue(resolved.contains(where: { $0.code == "EN" }))
         XCTAssertTrue(resolved.contains(where: { $0.code == "HI" }))
     }
+
+    func testMascotAssetsLoadAllSixImages() {
+        XCTAssertEqual(MascotAsset.allCases.count, 6)
+        for asset in MascotAsset.allCases {
+            let image = asset.loadNSImage()
+            XCTAssertNotNil(image, "Expected non-nil NSImage for \(asset.rawValue)")
+            XCTAssertGreaterThan(image?.size.width ?? 0, 0, "Expected positive width for \(asset.rawValue)")
+            XCTAssertGreaterThan(image?.size.height ?? 0, 0, "Expected positive height for \(asset.rawValue)")
+        }
+
+        let navState = NavigationState()
+        XCTAssertFalse(navState.isCenterShowingMascot)
+        navState.registerHeroMascot()
+        XCTAssertTrue(navState.isCenterShowingMascot)
+        navState.unregisterHeroMascot()
+        XCTAssertFalse(navState.isCenterShowingMascot)
+        navState.unregisterHeroMascot()
+        XCTAssertEqual(navState.activeHeroMascotCount, 0)
+    }
 }

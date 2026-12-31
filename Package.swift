@@ -9,7 +9,10 @@ let package = Package(
     targets: [
         .target(
             name: "ChibioriCore",
-            path: "Sources/ChibioriCore"
+            path: "Sources/ChibioriCore",
+            resources: [
+                .process("Resources")
+            ]
         ),
         .executableTarget(
             name: "Chibiori",

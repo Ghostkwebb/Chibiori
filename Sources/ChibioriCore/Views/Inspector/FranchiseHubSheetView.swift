@@ -259,26 +259,15 @@ public struct FranchiseHubSheetView: View {
 
     // MARK: - Empty State View
     private var emptyStateView: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "film.stack")
-                .font(.system(size: 32))
-                .foregroundStyle(.tertiary)
-                .padding(.bottom, 4)
-
-            Text("No Media Found")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-
-            if !searchText.isEmpty {
-                Text("No entries match \"\(searchText)\" in this category.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            } else {
-                Text("No related franchise entries are available for this section.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
-            }
-        }
+        MascotStateView(
+            asset: searchText.isEmpty ? .caughtUp : .searchEmpty,
+            title: "No Media Found",
+            message: !searchText.isEmpty
+                ? "No entries match \"\(searchText)\" in this category."
+                : "No related franchise entries are available for this section.",
+            style: .compact,
+            imageSize: 120
+        )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

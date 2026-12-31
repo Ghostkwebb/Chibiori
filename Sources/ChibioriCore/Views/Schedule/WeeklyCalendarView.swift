@@ -72,33 +72,24 @@ public struct WeeklyCalendarView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if let error = viewModel.errorMessage {
-                        VStack(spacing: 14) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 40))
-                                .foregroundStyle(.orange)
-                            Text("Unable to load schedule")
-                                .font(.system(size: 16, weight: .bold))
-                            Text(error)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                            Button("Retry") {
-                                viewModel.loadSchedule()
-                            }
-                            .buttonStyle(.borderedProminent)
+                        MascotStateView(
+                            asset: .error,
+                            title: "Unable to load schedule",
+                            message: error,
+                            style: .hero,
+                            actionTitle: "Retry",
+                            actionIcon: "arrow.clockwise"
+                        ) {
+                            viewModel.loadSchedule()
                         }
-                        .padding(28)
-                        .glassCard(cornerRadius: 20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if viewModel.schedules.isEmpty {
-                        VStack(spacing: 14) {
-                            Image(systemName: "calendar.badge.clock")
-                                .font(.system(size: 44))
-                                .foregroundStyle(.tertiary)
-                            Text("No shows scheduled for \(viewModel.selectedDay.displayName)")
-                                .font(.system(size: 16, weight: .bold))
-                        }
-                        .padding(28)
-                        .glassCard(cornerRadius: 20)
+                        MascotStateView(
+                            asset: .caughtUp,
+                            title: "No shows scheduled for \(viewModel.selectedDay.displayName)",
+                            message: "Nothing is airing on this day — enjoy the break or check another day.",
+                            style: .hero
+                        )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollViewReader { proxy in

@@ -31,8 +31,11 @@ public struct BackupManagementView: View {
     @Environment(LibraryStore.self) private var libraryStore
 
     @State private var exportMessage: String? = nil
+    @State private var exportIsError = false
     @State private var importMessage: String? = nil
+    @State private var importIsError = false
     @State private var malImportMessage: String? = nil
+    @State private var malImportIsError = false
     @State private var selectedMALFilter: MALImportFilterOption = .completedOnly
     @State private var isExporting = false
     @State private var isImporting = false
@@ -227,14 +230,26 @@ public struct BackupManagementView: View {
                 }
                 .padding(.top, 4)
             } else if let malImportMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                    Text(malImportMessage)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.primary)
+                if malImportIsError {
+                    MascotInlineErrorBanner(
+                        title: "MAL XML Import Failed",
+                        message: malImportMessage,
+                        imageSize: 84,
+                        retryTitle: "Retry"
+                    ) {
+                        importMALXMLFile()
+                    }
+                    .padding(.top, 4)
+                } else {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Text(malImportMessage)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.primary)
+                    }
+                    .padding(.top, 4)
                 }
-                .padding(.top, 4)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -265,9 +280,20 @@ public struct BackupManagementView: View {
             .disabled(isExporting)
 
             if let exportMessage {
-                Text(exportMessage)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.green)
+                if exportIsError {
+                    MascotInlineErrorBanner(
+                        title: "Backup Export Failed",
+                        message: exportMessage,
+                        imageSize: 84,
+                        retryTitle: "Retry"
+                    ) {
+                        exportBackupFile()
+                    }
+                } else {
+                    Text(exportMessage)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.green)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,9 +324,20 @@ public struct BackupManagementView: View {
             .disabled(isImporting)
 
             if let importMessage {
-                Text(importMessage)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.blue)
+                if importIsError {
+                    MascotInlineErrorBanner(
+                        title: "Backup Import Failed",
+                        message: importMessage,
+                        imageSize: 84,
+                        retryTitle: "Retry"
+                    ) {
+                        importBackupFile()
+                    }
+                } else {
+                    Text(importMessage)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.blue)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,6 +379,7 @@ public struct BackupManagementView: View {
     private func importMALXMLFile() {
         isMALImporting = true
         malImportMessage = nil
+        malImportIsError = false
 
         let openPanel = NSOpenPanel()
         openPanel.allowedContentTypes = [UTType.xml, UTType(filenameExtension: "xml") ?? .xml]
@@ -367,6 +405,7 @@ public struct BackupManagementView: View {
                         libraryStore.reload(notifyCloudSync: true)
                     }
                 } catch {
+                    malImportIsError = true
                     malImportMessage = "Failed to parse MAL XML: \(error.localizedDescription)"
                 }
             }
@@ -377,6 +416,7 @@ public struct BackupManagementView: View {
     private func exportBackupFile() {
         isExporting = true
         exportMessage = nil
+        exportIsError = false
 
         do {
             let animeCount = libraryStore.allAnime.count
@@ -396,12 +436,14 @@ public struct BackupManagementView: View {
                         try data.write(to: url, options: .atomic)
                         exportMessage = "Successfully exported \(animeCount) anime records to \(url.lastPathComponent)."
                     } catch {
+                        exportIsError = true
                         exportMessage = "Export failed: \(error.localizedDescription)"
                     }
                 }
                 isExporting = false
             }
         } catch {
+            exportIsError = true
             exportMessage = "Failed to encode backup data: \(error.localizedDescription)"
             isExporting = false
         }
@@ -410,6 +452,7 @@ public struct BackupManagementView: View {
     private func importBackupFile() {
         isImporting = true
         importMessage = nil
+        importIsError = false
 
         let openPanel = NSOpenPanel()
         openPanel.allowedContentTypes = [UTType.json]
@@ -425,6 +468,7 @@ public struct BackupManagementView: View {
                     libraryStore.reload(notifyCloudSync: true)
                     importMessage = "Import completed! Parsed: \(summary.totalParsed), Added: \(summary.insertedCount), Updated: \(summary.updatedCount)."
                 } catch {
+                    importIsError = true
                     importMessage = "Failed to import JSON: \(error.localizedDescription)"
                 }
             }

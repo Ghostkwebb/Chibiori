@@ -99,42 +99,33 @@ public struct DiscoverView: View {
                         .glassCard(cornerRadius: 16)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if let error = viewModel.errorMessage {
-                        VStack(spacing: 14) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 40))
-                                .foregroundStyle(.orange)
-                            Text("Unable to load anime")
-                                .font(.system(size: 16, weight: .bold))
-                            Text(error)
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .frame(maxWidth: 340)
-                            Button("Retry") {
-                                if viewModel.searchQuery.isEmpty {
-                                    viewModel.loadCategoryData()
-                                } else {
-                                    viewModel.performSearch()
-                                }
+                        MascotStateView(
+                            asset: .error,
+                            title: "Unable to load anime",
+                            message: error,
+                            style: .hero,
+                            actionTitle: "Retry",
+                            actionIcon: "arrow.clockwise"
+                        ) {
+                            if viewModel.searchQuery.isEmpty {
+                                viewModel.loadCategoryData()
+                            } else {
+                                viewModel.performSearch()
                             }
-                            .buttonStyle(.borderedProminent)
                         }
-                        .padding(28)
-                        .glassCard(cornerRadius: 20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if viewModel.results.isEmpty {
-                        VStack(spacing: 14) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 44))
-                                .foregroundStyle(.tertiary)
-                            Text("No results found")
-                                .font(.system(size: 16, weight: .bold))
-                            Text("Try searching with different terms.")
-                                .font(.system(size: 13))
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(28)
-                        .glassCard(cornerRadius: 20)
+                        MascotStateView(
+                            asset: .searchEmpty,
+                            title: "No results found",
+                            message: "Try searching with different terms.",
+                            style: .hero,
+                            actionTitle: viewModel.searchQuery.isEmpty ? nil : "Clear Search",
+                            actionIcon: "xmark.circle",
+                            action: viewModel.searchQuery.isEmpty ? nil : {
+                                viewModel.searchQuery = ""
+                            }
+                        )
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {

@@ -72,6 +72,9 @@ final class ServicesAndCachingTests: XCTestCase {
                 throw URLError(.timedOut)
             }
 
+            let currentYear = Calendar.current.component(.year, from: Date())
+            let recentYear = currentYear - 1
+            let upcomingYear = currentYear + 1
             let payload = """
             {
               "data": {
@@ -104,7 +107,7 @@ final class ServicesAndCachingTests: XCTestCase {
                               "title": { "romaji": "Kusuriya no Hitorigoto 2nd Season", "english": "The Apothecary Diaries Season 2" },
                               "status": "FINISHED",
                               "season": "WINTER",
-                              "seasonYear": 2025
+                              "seasonYear": \(recentYear)
                             }
                           },
                           {
@@ -116,7 +119,7 @@ final class ServicesAndCachingTests: XCTestCase {
                               "format": "TV",
                               "title": { "romaji": "Kusuriya Sequel Announced", "english": "Apothecary Season 3" },
                               "status": "NOT_YET_RELEASED",
-                              "seasonYear": 2027
+                              "seasonYear": \(upcomingYear)
                             }
                           }
                         ]

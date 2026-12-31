@@ -24,6 +24,7 @@ struct ChibioriApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var navState = NavigationState()
     @State private var libraryStore: LibraryStore
+    @State private var showAboutSheet = false
 
     let container: ModelContainer
 
@@ -61,7 +62,7 @@ struct ChibioriApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainContentView()
+            MainContentView(showAboutSheet: $showAboutSheet)
                 .environment(navState)
                 .environment(libraryStore)
                 .modelContainer(container)
@@ -73,6 +74,12 @@ struct ChibioriApp: App {
         .windowResizability(.contentSize)
         .commands {
             SidebarCommands()
+
+            CommandGroup(replacing: .appInfo) {
+                Button("About Chibiori") {
+                    showAboutSheet = true
+                }
+            }
 
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates...") {
@@ -170,6 +177,7 @@ struct ChibioriApp: App {
 }
 
 struct MainContentView: View {
+    @Binding var showAboutSheet: Bool
     @Environment(NavigationState.self) private var navState
     @Environment(LibraryStore.self) private var libraryStore
     @Environment(\.modelContext) private var modelContext
@@ -178,7 +186,8 @@ struct MainContentView: View {
     private let initialSidebarWidth: CGFloat
     private let initialInspectorWidth: CGFloat
 
-    init() {
+    init(showAboutSheet: Binding<Bool>) {
+        self._showAboutSheet = showAboutSheet
         let savedSidebar = UserDefaults.standard.double(forKey: "savedSidebarWidth")
         self.initialSidebarWidth = (savedSidebar >= 200 && savedSidebar <= 320) ? savedSidebar : 235
 
@@ -194,7 +203,9 @@ struct MainContentView: View {
         @Bindable var state = navState
 
         NavigationSplitView {
-            SidebarView(selection: $state.selectedSidebar)
+            SidebarView(selection: $state.selectedSidebar, onOpenAbout: {
+                showAboutSheet = true
+            })
                 .navigationSplitViewColumnWidth(min: 200, ideal: initialSidebarWidth, max: 320)
         } detail: {
             Group {
@@ -228,19 +239,13 @@ struct MainContentView: View {
                     }
                     .id(dto.malId)
                 } else {
-                    VStack(spacing: 12) {
-                        Image(systemName: "sidebar.trailing")
-                            .font(.system(size: 32))
-                            .foregroundStyle(.tertiary)
-                        Text("No Anime Selected")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                        Text("Click any anime in your Library, Search, or Weekly Calendar to view full details.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20)
-                    }
+                    MascotStateView(
+                        asset: .caughtUp,
+                        title: "No Anime Selected",
+                        message: "Click any anime in your Library, Search, or Weekly Calendar to view full details.",
+                        style: .compact,
+                        imageSize: 128
+                    )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -259,6 +264,9 @@ struct MainContentView: View {
         }
         .sheet(isPresented: Bindable(UpdateManager.shared).showUpdateSheet) {
             UpdateModalView()
+        }
+        .sheet(isPresented: $showAboutSheet) {
+            AboutChibioriView()
         }
     }
 }

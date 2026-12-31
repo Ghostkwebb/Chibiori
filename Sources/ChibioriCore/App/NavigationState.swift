@@ -121,6 +121,17 @@ public final class NavigationState {
     }
     public var selectedAnimeID: PersistentIdentifier? = nil
     public var selectedJikanDTO: JikanAnimeDTO? = nil
+    public private(set) var activeHeroMascotCount: Int = 0
+    public var isCenterShowingMascot: Bool { activeHeroMascotCount > 0 }
+
+    public func registerHeroMascot() {
+        activeHeroMascotCount += 1
+    }
+
+    public func unregisterHeroMascot() {
+        activeHeroMascotCount = max(0, activeHeroMascotCount - 1)
+    }
+
     public var showInspector: Bool = true {
         didSet {
             defaults.set(showInspector, forKey: "savedShowInspector")

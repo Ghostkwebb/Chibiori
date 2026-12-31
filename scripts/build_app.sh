@@ -76,11 +76,38 @@ if [ -d "$DIR/Resources/dubs" ]; then
     cp -R "$DIR/Resources/dubs/" "$RESOURCES/dubs/"
 fi
 
-# Copy Resource Bundles (if any)
-find "$DIR/.build" -name "*.bundle" 2>/dev/null | while read -r bundle; do
-    echo "📦 Copying resource bundle: $bundle"
-    cp -R "$bundle" "$RESOURCES/"
-    cp -R "$bundle" "$MACOS/"
+# Copy Release Resource Bundles (compile Assets.xcassets into Assets.car and strip raw catalog)
+BUNDLE_SEARCH_DIR="$(dirname "$BINARY_PATH")"
+BUNDLE_PATHS=$(find "$BUNDLE_SEARCH_DIR" -maxdepth 1 -name "*.bundle" 2>/dev/null || true)
+if [ -z "$BUNDLE_PATHS" ]; then
+    BUNDLE_PATHS=$(find "$DIR/.build" -name "*.bundle" 2>/dev/null || true)
+fi
+
+printf '%s\n' "$BUNDLE_PATHS" | while IFS= read -r bundle; do
+    [ -z "$bundle" ] && continue
+    bundle_name="$(basename "$bundle")"
+    echo "📦 Copying resource bundle: $bundle_name"
+    cp -R "$bundle" "$RESOURCES/$bundle_name"
+    cp -R "$bundle" "$MACOS/$bundle_name"
+
+    for dest_bundle in "$RESOURCES/$bundle_name" "$MACOS/$bundle_name"; do
+        if [ -d "$dest_bundle/Assets.xcassets" ] && xcrun --find actool >/dev/null 2>&1; then
+            echo "🎨 Compiling Assets.xcassets into $dest_bundle/Assets.car..."
+            xcrun actool "$dest_bundle/Assets.xcassets" \
+                --compile "$dest_bundle" \
+                --output-format human-readable-text \
+                --notices --warnings --errors \
+                --platform macosx \
+                --minimum-deployment-target 14.0 \
+                --target-device mac
+            if [ -f "$dest_bundle/Assets.car" ]; then
+                rm -rf "$dest_bundle/Assets.xcassets"
+            else
+                echo "❌ actool did not produce Assets.car in $dest_bundle"
+                exit 1
+            fi
+        fi
+    done
 done
 
 # Create Info.plist
@@ -107,9 +134,9 @@ ${ICON_NAME_PLIST}
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.25</string>
+    <string>1.0.26</string>
     <key>CFBundleVersion</key>
-    <string>26</string>
+    <string>27</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>DTSDKName</key>

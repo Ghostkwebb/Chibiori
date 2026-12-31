@@ -65,10 +65,12 @@ public struct UpdateModalView: View {
                     .frame(maxWidth: .infinity, minHeight: 140)
 
                 case .upToDate:
-                    VStack(spacing: 12) {
-                        Image(systemName: "checkmark.seal.fill")
-                            .font(.system(size: 38))
-                            .foregroundStyle(.green)
+                    VStack(spacing: 10) {
+                        MascotAsset.welcome.swiftUIImage
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 116, height: 116)
+                            .shadow(color: Color.black.opacity(0.32), radius: 12, x: 0, y: 5)
                         Text("Chibiori is Up to Date")
                             .font(.system(size: 15, weight: .bold))
                         Text("You are already running the latest version (v\(updateManager.currentVersion)).")
@@ -76,7 +78,7 @@ public struct UpdateModalView: View {
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 140)
+                    .frame(maxWidth: .infinity, minHeight: 160)
 
                 case .available(let release):
                     VStack(alignment: .leading, spacing: 12) {
@@ -151,10 +153,12 @@ public struct UpdateModalView: View {
                     .frame(maxWidth: .infinity, minHeight: 140)
 
                 case .error(let errorMsg):
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .font(.system(size: 36))
-                            .foregroundStyle(.orange)
+                    VStack(spacing: 10) {
+                        MascotAsset.error.swiftUIImage
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 116, height: 116)
+                            .shadow(color: Color.black.opacity(0.32), radius: 12, x: 0, y: 5)
                         Text("Update Check Failed")
                             .font(.system(size: 14, weight: .bold))
                         Text(errorMsg)
@@ -163,7 +167,7 @@ public struct UpdateModalView: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 10)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 140)
+                    .frame(maxWidth: .infinity, minHeight: 160)
                 case .idle:
                     EmptyView()
                 }
